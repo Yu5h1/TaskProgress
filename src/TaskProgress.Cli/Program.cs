@@ -122,6 +122,8 @@ internal static class Program
                     probeTimeout);
             case "open":
                 return await OpenThroughTrayAsync(ParseOpenRequest(args[1..], store), cancellationToken);
+            case "show":
+                return await OpenThroughTrayAsync(PrepareShowRequest(args[1..], store), cancellationToken);
             default:
                 return await OpenThroughTrayAsync(ParseOpenRequest(args, store), cancellationToken);
         }
@@ -225,6 +227,20 @@ internal static class Program
             result = WebUtility.UrlDecode(separator < 0 ? string.Empty : pair[(separator + 1)..]);
         }
         return result;
+    }
+
+    internal static OpenRequest PrepareShowRequest(string[] args, ScopeStore store)
+    {
+        if (args.Length != 1 || string.IsNullOrWhiteSpace(args[0]) || args[0].StartsWith('-'))
+            throw new CliException("用法：task-progress show <report-folder>");
+
+        var folder = Environment.ExpandEnvironmentVariables(args[0]);
+        if (!Directory.Exists(folder))
+            throw new CliException($"找不到報告資料夾：{folder}");
+
+        var report = ReportFolder.Load(folder);
+        store.RegisterIfMissing(report);
+        return new OpenRequest(report.DirectoryPath, report.Scope, true);
     }
 
     internal static OpenRequest ParseOpenRequest(string[] args, ScopeStore store)
@@ -706,6 +722,7 @@ internal static class Program
         Console.WriteLine("  checklist uninstall              移除 TaskProgress .checklist 檔案關聯");
         Console.WriteLine("  open <report-folder>             經系統匣開啟指定資料夾的報告；系統匣未啟動時先啟動");
         Console.WriteLine("  open --scope <scope-id>          經系統匣開啟已登記的 scope");
+        Console.WriteLine("  show <report-folder>             登記缺少的 scope，經系統匣在瀏覽器開啟報告");
         Console.WriteLine("  scope add <report-folder>        以資料夾名稱自動產生並登記 scope");
         Console.WriteLine("  scope add <scope-id> <folder>    以指定名稱登記 scope");
         Console.WriteLine("  scope remove <scope-id>          移除 scope");

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -58,21 +60,60 @@ internal sealed class ScopeStore
                 $"scope「{scope}」與 report.json 的 scope_id「{report.Scope}」不一致。 ");
         }
 
-        var config = Load();
-        config.Scopes[scope] = report.DirectoryPath;
-        Save(config);
+        Update(config =>
+        {
+            config.Scopes[scope] = report.DirectoryPath;
+            return true;
+        });
+    }
+
+    public void RegisterIfMissing(ReportFolder report)
+    {
+        Update(config =>
+        {
+            if (!config.Scopes.TryGetValue(report.Scope, out var folder))
+            {
+                config.Scopes.Add(report.Scope, report.DirectoryPath);
+                return true;
+            }
+
+            if (!string.Equals(Path.TrimEndingDirectorySeparator(folder),
+                Path.TrimEndingDirectorySeparator(report.DirectoryPath), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new CliException($"scope「{report.Scope}」已指向其他資料夾：{folder}");
+            }
+
+            return false;
+        });
     }
 
     public bool Remove(string scope)
     {
         scope = ScopeId.Validate(scope);
-        var config = Load();
-        var removed = config.Scopes.Remove(scope);
-        if (removed)
+        return Update(config => config.Scopes.Remove(scope));
+    }
+
+    private bool Update(Func<ScopeConfiguration, bool> change)
+    {
+        var path = Path.GetFullPath(_configPath).ToUpperInvariant();
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)));
+        using var mutex = new Mutex(false, $@"Local\TaskProgress.Scopes.{key}");
+        var acquired = false;
+        try
         {
+            try { acquired = mutex.WaitOne(TimeSpan.FromSeconds(10)); }
+            catch (AbandonedMutexException) { acquired = true; }
+            if (!acquired) throw new CliException("等待 scope 設定寫入逾時。");
+
+            var config = Load();
+            if (!change(config)) return false;
             Save(config);
+            return true;
         }
-        return removed;
+        finally
+        {
+            if (acquired) mutex.ReleaseMutex();
+        }
     }
 
     private ScopeConfiguration Load()

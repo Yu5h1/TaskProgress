@@ -48,6 +48,8 @@ REM 或明確指定 scope
 .\Build\win-x64\task-progress.exe open --scope yu5h1lib --pin task-id
 ```
 
+發佈目錄的 `taskprogress.shellmenu` 可由 ShellMenuTool 登記至檔案總管。選擇 `taskprogress\show` 時會執行 `task-progress.exe show "<資料夾>"`，用現有 `report.json` 的 `scope_id` 登記該資料夾、確認服務就緒，再在瀏覽器開啟報告。同名 scope 已指向別處時會顯示衝突。
+
 要把 Launcher 當成服務入口，載入 `scopes.json` 內的所有 scope：
 
 ```cmd
@@ -180,7 +182,7 @@ C# launcher 的原始碼位於 `src\TaskProgress.Cli`。正式本機編輯功能
 
 腳本先以 Winform TrayHost 的 `exit` 命令關閉執行中的 TaskProgress tray（與 tray 選單 Exit 同一路徑，worker 與 Web 服務正常停止），再 publish；`--restart` 在成功後執行 `task-progress.exe start --no-browser`。Exit code 0 為成功；關閉失敗時請先從 tray 選單 Exit 一次。TrayHost 位置預設為 `..\Winformin\TrayHost\Release\Yu5h1Lib.TrayHost.exe`，可用 `TASK_PROGRESS_TRAY_HOST` 覆寫。
 
-發布產物為 `Build\win-x64\task-progress.exe`，Desktop Checklist 與 Decisions 資產隨 EXE 封裝。Viewer 與 edit host 由 repository 提供，公開 Pages 只取得 `viewer/` 產物。
+`Build\win-x64\` 的發佈產物包含 `task-progress.exe` 和 `taskprogress.shellmenu`。Desktop Checklist 與 Decisions 資產隨 EXE 封裝。Viewer 與 edit host 由 repository 提供，公開 Pages 只取得 `viewer/` 產物。
 
 Launcher 整合測試會啟動真實 LocalWebService、註冊多個 scope 與選用的時間 sidecar、確認共用 process 與授權 shutdown；Viewer 測試涵蓋兩層報告合併、scope 路徑、版本相容、時間重算與本機容量政策。
 

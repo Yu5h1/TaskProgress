@@ -10,6 +10,7 @@ internal static class Program
         if (args.Contains("--service-identity-only")) { ServiceIdentityTests.Run(); return 0; }
         if (args.Contains("--tray-launcher-only")) { await TrayHostLauncherTests.RunAsync(); return 0; }
         if (args.Contains("--open-pin-only")) { OpenPinTests.Run(); return 0; }
+        if (args.Contains("--show-only")) { ShowTests.Run(); return 0; }
         if (args.Contains("--document-open-only")) { await DocumentOpenTests.RunAsync(); return 0; }
         if (args.Contains("--schedule-only")) { ScheduleModelTests.Run(); return 0; }
         if (args.Contains("--modules-only")) { ModuleDependencyTests.Run(); ModuleRefreshTests.Run(); CostEstimationTests.Run(); TimeAnalysisTests.Run(); return 0; }
@@ -29,6 +30,7 @@ internal static class Program
         ReportModuleTests.Run();
         CostEstimationTests.Run();
         WorkerTests.Run();
+        ShowTests.Run();
         ModuleDependencyTests.Run();
         TimeAnalysisTests.Run();
         await DocumentOpenTests.RunAsync();

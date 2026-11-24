@@ -29,9 +29,15 @@ internal static class ConsoleEntry
 
     internal static void ShowStartupError(string[] args, string message)
     {
-        var startup = args.Length == 0 || args[0].Equals("start", StringComparison.OrdinalIgnoreCase);
-        if (startup && GetConsoleWindow() == IntPtr.Zero && GetFileType(GetStdHandle(-12)) is not (1 or 3))
-            System.Windows.MessageBox.Show(message, "TaskProgress 啟動失敗");
+        var command = args.Length == 0 ? "start" : args[0].ToLowerInvariant();
+        var title = command switch
+        {
+            "start" => "TaskProgress 啟動失敗",
+            "show" => "TaskProgress 開啟報告失敗",
+            _ => null,
+        };
+        if (title is not null && GetConsoleWindow() == IntPtr.Zero && GetFileType(GetStdHandle(-12)) is not (1 or 3))
+            System.Windows.MessageBox.Show(message, title);
     }
 
     [DllImport("kernel32.dll", SetLastError = true)]

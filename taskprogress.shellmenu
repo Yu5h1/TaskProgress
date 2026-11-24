@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ShellMenuProfile version="3">
+  <PopupMenuPath>taskprogress</PopupMenuPath>
+  <Items>
+    <Item id="taskprogress-show">
+      <ApplicationPath>task-progress.exe</ApplicationPath>
+      <MenuPath>taskprogress\show</MenuPath>
+      <FileTypes />
+      <AllowFolder>true</AllowFolder>
+      <Arguments>
+        <Argument>show</Argument>
+      </Arguments>
+    </Item>
+  </Items>
+</ShellMenuProfile>
