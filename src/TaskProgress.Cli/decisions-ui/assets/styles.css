@@ -1493,12 +1493,23 @@ h1 {
   min-width: max-content;
 }
 
-/*
- * Item status tones, mapped exactly as `.status-badge.status-*` maps them —
- * an item and a task showing the same status must not be two different
- * colours. `neutral` (待處理) and `muted` (已封存) fall through to the base
- * muted pair, matching how the task badge already treats them.
- */
+/* 待處理 uses an amber outline. 等待中 uses the filled warning capsule. */
+.status-badge.status-neutral,
+.item-status-capsule.status-neutral,
+.inline-status-select.status-neutral {
+  color: var(--amber);
+  background-color: transparent;
+}
+
+.status-badge.status-neutral,
+.item-status-capsule.status-neutral {
+  box-shadow: inset 0 0 0 1px var(--color-warning-border);
+}
+
+.inline-status-select.status-neutral {
+  border-color: var(--color-warning-border);
+}
+
 .item-status-capsule.status-active { color: var(--blue); background: var(--blue-soft); }
 .item-status-capsule.status-success { color: var(--moss); background: var(--moss-soft); }
 .item-status-capsule.status-danger { color: var(--red); background: var(--red-soft); }

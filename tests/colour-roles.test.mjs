@@ -136,6 +136,18 @@ test("an item and a task showing the same status get the same colour", () => {
   }
 });
 
+test("planned badges have an amber outline and waiting capsules have an amber fill", () => {
+  const planned = ruleBlock(styles, ".inline-status-select.status-neutral");
+  assert.match(planned, /color: var\(--amber\)/u);
+  assert.match(planned, /background-color: transparent/u);
+  assert.match(styles, /\.status-badge\.status-neutral,\s*\.item-status-capsule\.status-neutral,\s*\.inline-status-select\.status-neutral \{/u);
+
+  const outline = ruleBlock(styles, ".item-status-capsule.status-neutral");
+  assert.match(outline, /box-shadow: inset 0 0 0 1px var\(--color-warning-border\)/u);
+  assert.match(styles, /\.status-badge\.status-neutral,\s*\.item-status-capsule\.status-neutral \{/u);
+  assert.match(ruleBlock(styles, ".item-status-capsule.status-warning"), /background: var\(--amber-soft\)/u);
+});
+
 test("a row's marker and its status capsule are never different colours", () => {
   // The marker and the capsule are two views of one value. The class rename
   // to status values on 2026-08-25 left the marker keyed on the old name, so
