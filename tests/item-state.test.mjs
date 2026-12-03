@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deriveItemState, statusLinks, statusTooltip, waitLinks, waitReasons, waitsText } from "../viewer/assets/item-state.js";
+import { deriveItemState, ITEM_STATE_META, statusLinks, statusTooltip, waitLinks, waitReasons, waitsText } from "../viewer/assets/item-state.js";
 import { checklistWorkItemDone, documentBindingKey, evaluateChecklistDocument, evaluateWaitTargets, projectTasksWithBindings, waitKey } from "../viewer/assets/document-binding.js";
 
 const check = (overrides) => ({ status: "pending", effectiveStatus: "pending", validity: "valid", ...overrides });
@@ -41,6 +41,10 @@ test("executor done, acceptance pending is awaiting acceptance; passed everywher
   assert.equal(deriveItemState(started, evaluation([untagged, accepted])), "done");
   assert.equal(deriveItemState(started, evaluation([check({})])), "in_progress");
   assert.equal(deriveItemState({}, evaluation([check({})])), "not_started");
+});
+
+test("not-started items share the planned status tone", () => {
+  assert.equal(ITEM_STATE_META.not_started.tone, globalThis.TaskProgressItemStatusPolicy.items.planned.tone);
 });
 
 test("an implementation failure needs a fix until a later release, then returns to acceptance", () => {

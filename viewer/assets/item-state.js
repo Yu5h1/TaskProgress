@@ -15,7 +15,7 @@ export const ITEM_STATE_META = Object.freeze({
   awaiting_user: { label: "待使用者", tone: "warning" },
   awaiting_acceptance: { label: "待他驗", tone: "active" },
   in_progress: { label: "執行中", tone: "active" },
-  not_started: { label: "未開始", tone: "muted" },
+  not_started: { label: "未開始", tone: globalThis.TaskProgressItemStatusPolicy.items.planned.tone },
   obsolete: globalThis.TaskProgressItemStatusPolicy.items.obsolete,
   discontinued: globalThis.TaskProgressItemStatusPolicy.items.discontinued,
 });
