@@ -1,6 +1,6 @@
 ---
 name: task-progress
-description: Shared procedure for the TaskProgress task flow — settle a goal with the user, plan a project into cards and items, write one instruction as an item and run it, run the execution queue, run the acceptance queue, or do all of it. Each agent reaches it through its own user-level task-progress entry (created by taskprogress-capabilities § Initialize the user-level entry); read it when that entry routes here.
+description: Shared procedure for the explicit task-progress skill. View status, discuss choices, plan, run work, verify it independently or guide a manual review from a document. Read when the user's task-progress entry routes here.
 ---
 
 # task-progress
@@ -10,21 +10,22 @@ The one shared procedure behind every agent's `task-progress` entry. The checkli
 [task-progress-report](../task-progress-report/SKILL.md), and where an item lives, what to evaluate,
 what qualifies and how an item's checklist is shaped to
 [agent-executable-items](../../../../.agents/skills/agent-executable-items/SKILL.md).
-This file only sequences them. Running it reads these skills and the scope, never a TaskProgress
-plan document; the reasons behind the rules (Task ID `checklist-acceptance-chain`) are read only to
-change a rule.
+This file sequences them. Read the scope's own source documents for its goals, questions and
+verification, including when TaskProgress itself is the scope. Consult the design of this workflow
+(Task ID `checklist-acceptance-chain`) only when changing its rules.
 
-The user decides two things: the goal at the start and the result at the end, including whether a
-result that misses the goal was done wrong (fail it, redo) or aimed wrong (change the goal). The
-agent carries everything between — evaluating approaches, planning, executing, verifying — without
-asking the user to check in between. Redoing work is a normal way to finish, not a failure.
+The user sets the goal and judges the result, including whether a miss calls for a redo or a
+change of goal. The agent handles the intervening work, reserving user choices for the user.
+`discuss` lets the user take up those choices independently of execution.
 
 ## Scope
 
-The scope is the project the user names, or else the project the session works in: its
-`report.json` `scope_id`, registered in `task-progress.exe scope list`. This skill lives in
+Use the named project or the project this session works in. For `discuss` and `accept --manual`,
+documents work even outside a registered project. Report-based commands use the
+`report.json` `scope_id` registered in `task-progress.exe scope list`. This skill lives in
 TaskProgress; that never makes TaskProgress the scope. Resolve `task-progress.exe` from the
-TaskProgress repository (`Build/win-x64/task-progress.exe`), not from the scope.
+TaskProgress repository (`Build/win-x64/task-progress.exe`). Before calling it follow
+[CLI execution context](../../../Documentation/ReportCliUsage.md#cli-執行環境).
 
 The skill and the CLI share a name, so write each in its own form: the skill as its invocation
 (`/task-progress plan`), the CLI as `task-progress.exe`.
@@ -32,18 +33,115 @@ The skill and the CLI share a name, so write each in its own form: the skill as 
 ## Commands
 
 The verbs are the same for every agent; how they are typed is in § Agent specifics. `<target>` is a
-card or child item of the scope, resolved as § Resolve the target says.
+card or child item of the scope (§ Resolve the target). A `source` can be a target, file or section.
 
 | Form | Does |
 |---|---|
 | (none) | Same as `auto`: evaluate, do the direct work, execute and accept (user, 2026-10-23) |
+| `status [target]` | Read-only inventory of verifiable items, open questions and unfinished work |
+| `discuss [source] [--limit N]` | Link or open the corresponding `.decisions` file. Guide one batch of questions only where there is no such file |
 | `plan [target]` | Plan the range against its goal (§ Plan against the goal): the scope yields cards, a card yields items; list direct work and settle Next; run nothing. An item: report its `derived_state` and the command that acts on it, or settle an unclear item with a decision question or in the conversation; change nothing else |
 | `plan all` | A shallow pass over every registered scope (§ Plan all scopes); the only form that crosses scopes |
 | `<target>` | Same as `auto <target>`: a card narrows all of it to that card, an item skips evaluation and executes then accepts that item |
 | `<instruction>` | Check for existing work (§ Settle the goal first); write and execute only a new instruction as an item |
 | `run [target]` | Execution queue; a card narrows it to that card's items, an item to that item |
-| `accept [target]` | Acceptance queue, narrowed the same way |
+| `accept [target] [--limit N]` | Independently verify one batch of Report items in the acceptance queue |
+| `accept --manual [source] [--limit N]` | Review a document, section, card or item with the user. Link or open any corresponding Checklist |
 | `auto [target]` | Evaluate, do the direct work, execute and accept; a card narrows all of it to that card, an item skips evaluation and executes then accepts that item |
+
+Match a named verb before interpreting a target or instruction. Only `plan` takes `all`. Only
+`discuss` and both forms of `accept` take `--limit`. Only `accept` takes `--manual`. Parse options
+before target lookup and reject unsupported or repeated flags before acting.
+
+Route `accept --manual` directly to § One batch and [document review](references/manual-acceptance.md)
+before any Report or queue lookup. A leading `manual` on an instruction still selects the
+verification method for new work.
+
+For `discuss`, start at § Discussion before loading any queue. For `status`, use only the lookup
+in § Resolve the target, then follow § Status. Neither runs evaluation, creates or claims work,
+changes Next, starts execution or acceptance, or writes a checklist.
+
+### Discussion
+
+Resolve the requested source or the current task. Accept a decision file or link directly.
+For a card or item, use only the lookup in § Resolve the target. For a document or section,
+follow its task ID and source links. Without a target or active task, use the current project.
+If the source is ambiguous, offer the candidates. Never turn a lookup miss into an instruction.
+
+**Check for a decision file first.** Use the explicit file or page, the relevant Report item's
+`document_ref` of kind `decision` (owning `scope_id` and `task` or `stem`), a linked file, or
+`decisions/<task-id>.decisions` for the task. A file for unrelated work has no effect.
+
+- For each matching file, [give the user the original link or open the side pane](../taskprogress-capabilities/SKILL.md#existing-document-handoff)
+  once. Leave the questions and answers there. Never use `decisions request`, answer on the
+  user's behalf, or repeat those questions in chat. If this covers the target, stop here,
+  even with `--limit`. A broken reference is a blocker for that part, not permission to
+  recreate the questions.
+- For a mixed range, apply § One batch only to distinct topics without a corresponding file.
+  Report their counts separately from the links. Never create a `.decisions` file for `discuss`.
+
+**Questions without a file.** Use the current discussion, relevant plan sections, handoff
+Open decisions and any available Report references. Apply the question criteria and ordering
+in § Status without requiring a Report. Preview this batch one line per question, with the
+total pending and the number outside it. If empty, report zero and stop.
+
+1. Present one question with the situation, options, consequences and a reasoned recommendation.
+   Wait for the user's choice. Stay on the same question for objections or follow-ups.
+   A tentative view or silence leaves it open. A skip uses one slot and remains pending.
+2. On an explicit choice, recheck the owning prose before recording the decision there.
+   Never overwrite another session's changes. If there is no writable owner, summarize the
+   choice in this conversation and distinguish it from a saved answer. Leave disputes to
+   their existing adjudication procedure.
+3. Refresh after each choice or skip. Omit settled or obsolete questions, including choices
+   already made in this conversation. Never repeat a skip during the same batch. On the next
+   invocation check the sources again. A decision never starts implementation by itself.
+
+### One batch (`discuss` and `accept`)
+
+Each invocation defaults to **5**. Honor a trailing `--limit N` or an explicit request such as
+「這次只處理 3 項」 for this batch only. Strip the override before target lookup. A bare ID remains a
+target. If `--limit` lacks a value, the value is not a positive integer or requests conflict,
+show the syntax and stop before any write. Never store the override.
+
+Count each distinct entry once per batch. Follow-ups on the same entry use no additional slots.
+
+| Command | One entry |
+|---|---|
+| `discuss` | One question discussed in chat. Decision file handoffs use no slots |
+| `accept` | One eligible Report item, including all its acceptance checks |
+| `accept --manual` | One documented outcome presented for the user's judgment. Checklist handoffs use no slots |
+
+Stop at the limit, on user pause or when no further eligible entries remain. Never start the next batch
+automatically. Re-read the same range at the end and report outcomes one per line, how many were
+handled and **how many still await that action**, including zero. Count from current state even
+after skips, conflicts or changed dependencies.
+
+### Status
+
+Read `report get` (`derived_state`, `next_effective`), the relevant checklists and the scope's
+`decisions/*.decisions` for the requested range. Follow relevant Report and handoff Open decisions
+links to the actual plan questions. Check each question against its current answer, including
+decisions recorded inline. Deduplicate by source and decision ID (or section and question for
+prose), merging pointers to the same choice. A whole-file binding cannot identify one question.
+For an item target include only its questions. Use Next, priority and Report order within the
+range, with prerequisite questions before dependent ones and source order to break ties.
+
+For all three commands (`status`, `discuss`, `accept`), show zero only for a verified empty set.
+If a required source cannot be read, name it and mark the affected totals incomplete.
+
+`status` is read-only. Show all three sections with counts, even when empty, one line per entry
+with a short label and stable reference. Use each entry once. Do not apply the batch limit.
+
+1. **可驗證項目** — `awaiting_acceptance` items (他驗), items with ready Checklist checks
+   (使用者), and uncovered acceptance conditions in the target's referenced documents
+   (`accept --manual`). For `awaiting_user` use the checklist `load` snapshot. Require
+   `untaggedComplete` and `acceptanceComplete`. Count `isManual` checks whose `effectiveStatus`
+   is not `passed` and include the count and Checklist link on that item's line.
+2. **需要決策的問題** — one line per unresolved user choice, including disputes that need a ruling.
+   Name the work it blocks when known. Omit settled choices and questions a measurement can settle.
+3. **尚未完成的任務** — remaining active work, with state and blocker or next action. Include
+   confirmed decisions still to implement, matched to existing work when possible. Exclude
+   finished, retired and archived work. A decision-only row is represented by its questions.
 
 ### Plan all scopes
 
@@ -123,9 +221,9 @@ Plan each level the same way — compare the level's goal with what already exis
 Read `report get` for the scope. The argument is a target when it is, in this order: a card or item
 ID; a pasted item reference `<scope-id> › <task-id> › <item-id>`; a card or item title matched
 exactly, ignoring case and surrounding spaces. Several exact matches (one title on two cards) list
-the candidates with their IDs and stop. Text that matches none of these is an instruction, except
-when it partially matches a card or item title: then list those candidates with their IDs and stop,
-creating nothing, so a misspelled card name never becomes a new item.
+the candidates with their IDs and stop. On a partial title match list the candidates and stop.
+An unmatched target after a named verb stops with a lookup error. Only text supplied without a
+verb and with no match can become a new instruction.
 
 Evaluating a card reads the same sources as evaluating the scope, but creates only items whose work
 belongs to that card; findings for other cards are named in the report with the command that starts
@@ -220,12 +318,9 @@ anyone executes, even this session.
    When the work replaces a rule's wording, grep the whole file set for the old term and its
    synonyms (not only the sentence you were pointed at) before you release; a sentence left behind
    is the most common acceptance failure.
-3. For `manual`, complete the `[manual]` drafts (links that answer, steps). When the user says in
-   the conversation that a `[manual]` check passed or failed, record it for them: quote their words,
-   write the result through `checklist request` under the `[manual]` rules (a failure with their
-   words as `Observed`), and never ask them to go and tick it themselves. Where the CLI refuses an
-   agent's `[manual]` `[x]`, keep the quote in the item's report and name the tick as what waits on
-   the user.
+3. For `manual`, complete the `[manual]` drafts (links that answer, steps). Hand the user the
+   [existing Checklist](references/manual-acceptance.md#existing-checklist). Preserve chat feedback
+   in the reply. Follow [tagged result permissions](../checklist-round/SKILL.md#recording-tagged-results).
 4. `task-progress.exe checklist validate <file>`, release
    (`{"op": "item.event", "task_id": "<card>", "item_id": "<item>", "event": "released"}`), then
    commit the work and the release's `report.json` change together, so an interruption never leaves
@@ -264,11 +359,12 @@ and name it in the report as waiting for that delivery.
 
 ### Unbound items
 
-An item with no bound checklist (one the user tracks by hand) is executable too, with no
-verification stages:
+An ordinary work item tracked by hand has no checklist verification stages. Its specification
+can still be reviewed with `accept --manual`.
+Exclude decision-only rows (§ Queues and sessions) before taking unbound work.
 
 1. `run` and `auto` take it in the same order as bound items, by its derived state (`not_started`,
-   or `in_progress` not claimed by another session); `accept` never takes it.
+   or `in_progress` not claimed by another session); plain `accept` never takes it.
 2. Claim it, do the work, check the result against the item's title and description, and commit with
    the item ID.
 3. Finish with `item.update` `status: done`, never `released`: release sets the status back to
@@ -304,7 +400,9 @@ Skip the review when the card has no experience record and nothing is missing.
 ## Batches and limits
 
 A session holds only so much. Never shrink the work to finish it: no lowered conditions, skipped
-checks or completion reported for unfinished work. When the range is more than one session can
+checks or completion reported for unfinished work. For document review resume from the
+[document and prior judgments](references/manual-acceptance.md#walk-the-document).
+For Report work, when the range is more than one session can
 carry, take it in priority batches — the Report is the queue — and stop at a complete state: items
 created, questions raised, experience logged, claims released. Report what is done and what remains;
 the next session resumes from the Report, not from this conversation.
@@ -327,8 +425,19 @@ re-verify the same item's fixes without a fresh context each time.
 
 ## Accept (`accept`)
 
-Run only in an independent acceptance context. Pick items whose `derived_state` (from `report get`) is `awaiting_acceptance` and that this session
-never created, started or took over, and whose conditions it never revised. For each `[acceptance]` check, after reading the cited spec and
+For `--manual`, follow [guided manual acceptance](references/manual-acceptance.md) instead of this section.
+
+Follow § One batch in queue order. Before each item verify `derived_state` from `report get` is
+`awaiting_acceptance` and § Independent acceptance holds for that item. If this session created,
+started, took over or fixed the item, or revised its conditions, skip it without spending a slot.
+For an explicitly targeted item awaiting acceptance that requires another context, use
+§ Independent acceptance or give the user the scoped `accept` invocation for a new chat.
+An independent acceptor can process the batch sequentially even without child sessions. Count all
+items still `awaiting_acceptance` in the range at the end, identifying how many of those need a
+different acceptor. Report counts for passed items (including how many now need manual checks),
+failed items and incomplete attempts separately. Recheck the resulting state after recording.
+
+For each `[acceptance]` check, after reading the cited spec and
 `git log --grep <item-id>`, pipe a UTF-8 message to
 `task-progress.exe checklist request --file <checklist>`. That includes checks already `[x]` whose
 `load` snapshot shows `"validity": "released"`: they passed before the latest release and count as
@@ -353,11 +462,15 @@ agent; a refusal is a reply with `"type":"error"` while the exit code stays 0, s
 Read `report get` and act on `derived_state`, for bound and unbound items alike (§ Unbound items):
 `run` takes `not_started`, `in_progress` not claimed by another session, `needs_fix` and
 `conditions_to_revise` (not those whose condition you raised);
-`accept` takes `awaiting_acceptance`. When a waited item and an item waiting on it both need fixing
+plain `accept` takes `awaiting_acceptance` under § Accept. Keep decision-only rows out of execution even
+when projected as `not_started`. This includes `document_ref.kind = decision` and items whose
+only purpose is to resolve a linked question. Point unresolved choices to `discuss`.
+When a waited item and an item waiting on it both need fixing
 (the user failed the waited item's acceptance), fix the waited item first and redo the waiter against
-the fixed result. Skip `waiting`, `awaiting_user` and `awaiting_user_dispute`
-(the user's) and `done`. Order: the scope's Next item first when it is inside the range and the
-queue takes its state, then priority, then card order — the order the Report shows. When a command
+the fixed result. Execution and independent acceptance skip `waiting`, `awaiting_user`,
+`awaiting_user_dispute` and `done`. Document review uses no execution or acceptance queue.
+Order: the scope's Next item first when it is inside the range and the
+queue takes its state, then priority, then card order — the order the Report shows. When execution or independent acceptance
 leaves the scope's Next item `done` or `waiting`, evaluate which item in the command's range should
 come next (§ Resolve the target) — the derived order is only the default — set it with `next.set`
 and give the reason in the report; the user overrides it with a long press. A target narrows the
@@ -368,7 +481,7 @@ For document-based handoff and receipt, follow
 [agent-work-route § Hand off through the existing item](../../../../.agents/skills/agent-work-route/SKILL.md#hand-off-through-the-existing-item).
 Invocation, claims and acceptance follow this skill's own rules.
 
-Several items, when this agent can start sessions (§ Agent specifics): group them first, then run
+For several execution items, when this agent can start sessions (§ Agent specifics), group them first, then run
 the groups at the same time, each in its own worktree
 ([WorktreeReportPlan § 已決定](../../../Documentation/WorktreeReportPlan.md#已決定)):
 
@@ -400,12 +513,13 @@ the groups at the same time, each in its own worktree
 
 An item with `[acceptance]` goes to an independent acceptance context, never the session that
 created it; the dispatcher waits for that acceptance before merging the next group that depends on
-it. Without the ability to start sessions, `run`/`accept` stop after one item and name the next
+it. Without the ability to start sessions, `run` stops after one item and names the next
 candidate; `auto` executes everything itself and hands the items with `[acceptance]` to an
 independent acceptance context: a sub-agent started without this context when the tool has one,
 otherwise listed for the user to accept from a new chat.
 
-End every command with a short report: the scope's Next (set or kept), items created (verification and reason), decisions answered
+For `status`, `discuss` and `accept --manual` use their own reports. End other commands with a short report
+including the batch counts for `accept`, the scope's Next (set or kept), items created (verification and reason), decisions answered
 by recommendation, direct work listed or done, items executed, accepted or rejected, problems
 recorded as 「問題：」 items (AgentsRule § Core contract), and what waits on the user.
 

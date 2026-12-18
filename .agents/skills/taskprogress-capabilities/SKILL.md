@@ -70,6 +70,16 @@ Do not enumerate the capability surface, inspect the document for mistakes, run 
 reports a parse or load error on the page, relay that error and stop. A request to open and also check or
 validate authorizes only the additional action the user named.
 
+## Existing document handoff
+
+For `discuss` with an existing Decision or `accept --manual` with an existing Checklist, give
+the user a clickable link to the original page or open it in the Browser side pane under
+[Open-only requests](#open-only-requests). Prefer an existing verified link. Use the actual
+owning scope and file stem, URL-encoded, with the [Viewer routes](#the-entrances).
+When known, append `&decision=<decision-id>` or `&work_item=<id>` to focus the requested entry.
+If the Viewer is unavailable, link the actual local file when accessible. If neither is available,
+identify the unavailable source. Leave the answers and marks to the user in the original document.
+
 ## Enumerate the entrances first
 
 For anything other than open-only, check all four sources before concluding a capability is
@@ -93,7 +103,7 @@ Before running the published single-file EXE, use [CLI execution context](../../
 
 | Want | Entrance |
 |---|---|
-| Create, run or accept executable items with verification options | The acting agent's user-level `task-progress` entry (§ Initialize the user-level entry), which routes to [task-progress](../task-progress/SKILL.md). |
+| Inspect progress (`status`), open decisions or discuss choices (`discuss`), plan, run, independently accept work or review a document with the user (`accept --manual`) | The acting agent's user-level `task-progress` entry (§ Initialize the user-level entry) routes to [the shared commands](../task-progress/SKILL.md#commands). |
 | Open a task card pinned to the top of its report | `task-progress.exe open --scope <scope-id> --pin <task-id>` (or a report folder). See [Update existing Report through CLI](../task-progress-report/SKILL.md#update-existing-report-through-cli). |
 | View or tick a `.checklist` round in a browser | The service's `/checklist/?scope=<scope-id>&task=<stem>` page in the Browser pane, reached as [Reaching the browser entrance from another project](#reaching-the-browser-entrance-from-another-project) says; the user normally opens it from the bound item on the Report card. Same read/write engine as the desktop host. |
 | Write, mark, or complete a round | `.agents/skills/checklist-round/SKILL.md` — the document contract. |
