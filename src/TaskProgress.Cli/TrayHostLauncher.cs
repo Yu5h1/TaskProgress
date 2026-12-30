@@ -32,7 +32,7 @@ internal static class TrayHostLauncher
     /// <summary>
     ///   Runs one request through the standalone tray instance, starting it
     ///   first when it is not running yet, and returns whatever the worker
-    ///   printed. Exit 1 is cancellation; other non-zero exits remain errors.
+    ///   printed. The manifest editor cancels with exit 1 and no diagnostic.
     /// </summary>
     internal static Task<InvocationResult> InvokeAsync(
         IReadOnlyList<string> arguments,
@@ -72,10 +72,11 @@ internal static class TrayHostLauncher
         }
 
         var result = await runProcess(startInfo, cancellationToken);
-        if (result.ExitCode == 1) return new InvocationResult(true, string.Empty);
         if (result.ExitCode != 0)
         {
             var detail = result.StandardError.Trim();
+            // TrayHost also returns 1 for worker failures, with the cause on stderr.
+            if (result.ExitCode == 1 && detail.Length == 0) return new InvocationResult(true, string.Empty);
             throw new CliException(detail.Length == 0
                 ? $"TrayHost invoke 失敗，exit code {result.ExitCode}。"
                 : $"TrayHost invoke 失敗：{detail}");

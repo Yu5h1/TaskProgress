@@ -57,7 +57,9 @@ internal static class Program
         Action<Uri>? openBrowser = null,
         Action<DocumentKind, string>? openDesktop = null,
         Action<string>? reportError = null,
-        TimeSpan? probeTimeout = null)
+        TimeSpan? probeTimeout = null,
+        Action<string>? copyText = null,
+        Func<IReadOnlyList<string>, CancellationToken, Task<TrayHostLauncher.InvocationResult>>? invokeTray = null)
     {
         if (args.Length == 0) args = ["start"];
         if (IsHelp(args[0]))
@@ -86,7 +88,7 @@ internal static class Program
         if (Uri.TryCreate(args[0], UriKind.Absolute, out var activationUri)
             && string.Equals(activationUri.Scheme, ProtocolRegistration.Scheme, StringComparison.OrdinalIgnoreCase))
         {
-            return await OpenThroughTrayAsync(ParseProtocolRequest(activationUri, store), cancellationToken);
+            return await OpenThroughTrayAsync(ParseProtocolRequest(activationUri, store), cancellationToken, invokeTray);
         }
 
         switch (args[0].ToLowerInvariant())
@@ -98,7 +100,7 @@ internal static class Program
             case "service":
                 return await RunServiceCommandAsync(args[1..], cancellationToken);
             case "start":
-                return await StartAsync(ParseStartRequest(args[1..]), cancellationToken);
+                return await StartAsync(ParseStartRequest(args[1..]), cancellationToken, invokeTray);
             case "worker":
                 return await WorkerCommand.RunAsync(store, cancellationToken);
             case "analyze":
@@ -121,11 +123,22 @@ internal static class Program
                     reportError,
                     probeTimeout);
             case "open":
-                return await OpenThroughTrayAsync(ParseOpenRequest(args[1..], store), cancellationToken);
+                return await OpenThroughTrayAsync(ParseOpenRequest(args[1..], store), cancellationToken, invokeTray);
             case "show":
-                return await OpenThroughTrayAsync(PrepareShowRequest(args[1..], store), cancellationToken);
+                return await OpenThroughTrayAsync(PrepareShowRequest(args[1..], store), cancellationToken, invokeTray);
+            case "show-scopes":
+                // Explorer supplies a folder even though the Viewer index is global.
+                if (args.Length > 2 || (args.Length == 2 && !Directory.Exists(args[1])))
+                    throw new CliException("用法：task-progress show-scopes [folder]");
+                return await StartAsync(new StartRequest(OpenBrowser: true), cancellationToken, invokeTray);
+            case "copy-url":
+                var report = LoadReportFolder(args[1..], "copy-url");
+                var url = LocalWebServiceClient.BuildViewerUri(
+                    LauncherSettings.BuildBaseUri(LauncherSettings.DefaultPort), report.Scope, null);
+                (copyText ?? ConsoleEntry.CopyToClipboard)(url.AbsoluteUri);
+                return 0;
             default:
-                return await OpenThroughTrayAsync(ParseOpenRequest(args, store), cancellationToken);
+                return await OpenThroughTrayAsync(ParseOpenRequest(args, store), cancellationToken, invokeTray);
         }
     }
 
@@ -229,16 +242,21 @@ internal static class Program
         return result;
     }
 
-    internal static OpenRequest PrepareShowRequest(string[] args, ScopeStore store)
+    private static ReportFolder LoadReportFolder(string[] args, string command)
     {
         if (args.Length != 1 || string.IsNullOrWhiteSpace(args[0]) || args[0].StartsWith('-'))
-            throw new CliException("用法：task-progress show <report-folder>");
+            throw new CliException($"用法：task-progress {command} <report-folder>");
 
         var folder = Environment.ExpandEnvironmentVariables(args[0]);
         if (!Directory.Exists(folder))
             throw new CliException($"找不到報告資料夾：{folder}");
 
-        var report = ReportFolder.Load(folder);
+        return ReportFolder.Load(folder);
+    }
+
+    internal static OpenRequest PrepareShowRequest(string[] args, ScopeStore store)
+    {
+        var report = LoadReportFolder(args, "show");
         store.RegisterIfMissing(report);
         return new OpenRequest(report.DirectoryPath, report.Scope, true);
     }
@@ -723,6 +741,8 @@ internal static class Program
         Console.WriteLine("  open <report-folder>             經系統匣開啟指定資料夾的報告；系統匣未啟動時先啟動");
         Console.WriteLine("  open --scope <scope-id>          經系統匣開啟已登記的 scope");
         Console.WriteLine("  show <report-folder>             登記缺少的 scope，經系統匣在瀏覽器開啟報告");
+        Console.WriteLine("  show-scopes [folder]             開啟 Viewer 首頁，列出所有已載入的 scope");
+        Console.WriteLine("  copy-url <report-folder>         複製本機報告網址，不登記 scope、不啟動服務或瀏覽器");
         Console.WriteLine("  scope add <report-folder>        以資料夾名稱自動產生並登記 scope");
         Console.WriteLine("  scope add <scope-id> <folder>    以指定名稱登記 scope");
         Console.WriteLine("  scope remove <scope-id>          移除 scope");

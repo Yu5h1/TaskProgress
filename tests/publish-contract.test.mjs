@@ -49,18 +49,31 @@ test("initialization and publishing share the Windows single-file profile", () =
   assert.doesNotMatch(publish, /\bnpm\b|RestoreConfigFile/u);
 });
 
-function showApplication(file) {
+function checkMenu(file, expectedApplication) {
   const xml = readFileSync(file, "utf8");
-  const item = xml.match(/<Item id="taskprogress-show">([\s\S]*?)<\/Item>/u)?.[1];
-  assert.match(item, /<Argument>show<\/Argument>/u);
-  const application = item.match(/<ApplicationPath>([^<]+)<\/ApplicationPath>/u)?.[1];
-  assert.ok(application && !win32.isAbsolute(application));
-  return application;
+  assert.doesNotMatch(xml, /show-scopes|Show Scopes/iu);
+  for (const [command, label] of [["show", "show"], ["copy-url", "Copy URL"]]) {
+    const item = xml.split(`<Item id="taskprogress-${command}">`)[1]?.split("</Item>")[0];
+    assert.ok(item?.includes(`<MenuPath>task-progress\\${label}</MenuPath>`));
+    assert.match(item, /<AllowFolder>true<\/AllowFolder>/u);
+    assert.deepEqual([...item.matchAll(/<Argument>([^<]*)<\/Argument>/gu)].map(m => m[1]), [command]);
+    const application = item.match(/<ApplicationPath>([^<]+)<\/ApplicationPath>/u)?.[1];
+    assert.ok(application && !win32.isAbsolute(application));
+    assert.equal(win32.normalize(application), expectedApplication);
+  }
 }
 
+test("Show Scopes is a TP standalone tray command alongside the existing Copy URL", () => {
+  const tray = JSON.parse(readFileSync(new URL("../taskprogress.trayapp", import.meta.url), "utf8"));
+  assert.equal(tray.schema, 3);
+  assert.deepEqual(tray.commands.filter(({ id }) => id === "show-scopes"),
+    [{ id: "show-scopes", text: "Show Scopes" }]);
+  assert.equal(tray.copy.URL, "http://127.0.0.1:8001/");
+  assert.deepEqual(tray.process.arguments, ["worker"]);
+});
+
 test("the repository shell menu points to the Windows publish folder", () => {
-  const application = showApplication(new URL("../taskprogress.shellmenu", import.meta.url));
-  assert.equal(win32.normalize(application), String.raw`Build\win-x64\task-progress.exe`);
+  checkMenu(new URL("../taskprogress.shellmenu", import.meta.url), String.raw`Build\win-x64\task-progress.exe`);
 });
 
 test("the published shell menu stays beside its executable after moving", {
@@ -75,6 +88,5 @@ test("the published shell menu stays beside its executable after moving", {
     "msbuild", "src/TaskProgress.Cli/TaskProgress.Cli.csproj", "-nologo",
     "-t:PublishShellMenuProfile", "-p:UseAppHost=true", `-p:PublishDir=${output}`,
   ], { cwd: repo });
-  const application = showApplication(join(output, "taskprogress.shellmenu"));
-  assert.equal(win32.normalize(application), "task-progress.exe");
+  checkMenu(join(output, "taskprogress.shellmenu"), "task-progress.exe");
 });

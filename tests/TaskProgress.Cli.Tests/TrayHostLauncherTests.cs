@@ -23,7 +23,9 @@ internal static class TrayHostLauncherTests
             await ForwardAsync(executable, manifest, ["start"], false);
             await ForwardAsync(executable, manifest, ["service", "status", "中文 空格"], true);
             Check(File.ReadAllText(manifest) == existing, "Existing manifest was validated or overwritten");
-            await CancelAsync(executable, manifest);
+            await CancelAsync(executable, manifest, "");
+            await CancelAsync(executable, manifest, " \r\n");
+            await WorkerFailureAsync(executable, manifest);
             await OpenThroughTrayAsync(executable, manifest);
             foreach (var code in new[] { 2, 7 })
             {
@@ -83,7 +85,7 @@ internal static class TrayHostLauncherTests
         Check(calls == 1 && !result.Cancelled && result.Output == "worker output", "Success output changed");
     }
 
-    private static async Task CancelAsync(string executable, string manifest)
+    private static async Task CancelAsync(string executable, string manifest, string stderr)
     {
         var originalOut = Console.Out;
         var originalError = Console.Error;
@@ -98,12 +100,38 @@ internal static class TrayHostLauncherTests
                 (arguments, token) => TrayHostLauncher.InvokeAsync(executable, manifest, arguments, (_, _) =>
                 {
                     calls++;
-                    return Task.FromResult(new TrayHostLauncher.ProcessResult(1, "cancel output", "cancel stderr"));
+                    return Task.FromResult(new TrayHostLauncher.ProcessResult(1, "", stderr));
                 }, token));
             Check(exit == 1 && calls == 1, "Cancellation retried, fell back or lost exit code");
             Check(output.ToString() == "" && error.ToString() == "", "Cancellation emitted a failure message");
         }
         finally { Console.SetOut(originalOut); Console.SetError(originalError); }
+    }
+
+    private static async Task WorkerFailureAsync(string executable, string manifest)
+    {
+        const string reason = "command_failed: LocalWebService 啟動失敗，Python process 結束碼：1";
+        Task<TrayHostLauncher.InvocationResult> Fail(IReadOnlyList<string> arguments, CancellationToken token) =>
+            TrayHostLauncher.InvokeAsync(executable, manifest, arguments, (_, _) =>
+                Task.FromResult(new TrayHostLauncher.ProcessResult(1, "", $" {reason}\r\n")), token);
+
+        var report = new TaskProgress.Program.OpenRequest("unused", "task-progress", true);
+        foreach (var invoke in new Func<Task<int>>[]
+        {
+            () => TaskProgress.Program.OpenThroughTrayAsync(report, default, Fail),
+            () => TaskProgress.Program.RunAsync(["show-scopes"], default, invokeTray: Fail),
+        })
+        {
+            try
+            {
+                await invoke();
+                throw new Exception("Worker failure was treated as a cancellation");
+            }
+            catch (CliException error)
+            {
+                Check(error.Message.Contains(reason), "Worker failure detail was lost");
+            }
+        }
     }
 
     private static async Task OpenThroughTrayAsync(string executable, string manifest)

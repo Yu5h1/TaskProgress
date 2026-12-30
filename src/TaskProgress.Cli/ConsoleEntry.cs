@@ -27,6 +27,21 @@ internal static class ConsoleEntry
         Console.SetIn(new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)));
     }
 
+    /// <summary>Writes text from a single STA thread without changing the launcher's threading model.</summary>
+    internal static void CopyToClipboard(string text)
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try { System.Windows.Clipboard.SetText(text); }
+            catch (Exception error) { failure = error; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (failure is not null) throw new CliException($"無法寫入剪貼簿：{failure.Message}");
+    }
+
     internal static void ShowStartupError(string[] args, string message)
     {
         var command = args.Length == 0 ? "start" : args[0].ToLowerInvariant();
@@ -34,6 +49,8 @@ internal static class ConsoleEntry
         {
             "start" => "TaskProgress 啟動失敗",
             "show" => "TaskProgress 開啟報告失敗",
+            "show-scopes" => "TaskProgress 開啟 Scope 清單失敗",
+            "copy-url" => "TaskProgress 複製網址失敗",
             _ => null,
         };
         if (title is not null && GetConsoleWindow() == IntPtr.Zero && GetFileType(GetStdHandle(-12)) is not (1 or 3))

@@ -4,12 +4,25 @@
   <Items>
     <Item id="taskprogress-show">
       <ApplicationPath>Build\win-x64\task-progress.exe</ApplicationPath>
-      <MenuPath>taskprogress\show</MenuPath>
+      <MenuPath>task-progress\show</MenuPath>
       <FileTypes />
       <AllowFolder>true</AllowFolder>
       <Arguments>
         <Argument>show</Argument>
       </Arguments>
+      <Extended>false</Extended>
+      <Icon />
+    </Item>
+    <Item id="taskprogress-copy-url">
+      <ApplicationPath>Build\win-x64\task-progress.exe</ApplicationPath>
+      <MenuPath>task-progress\Copy URL</MenuPath>
+      <FileTypes />
+      <AllowFolder>true</AllowFolder>
+      <Arguments>
+        <Argument>copy-url</Argument>
+      </Arguments>
+      <Extended>false</Extended>
+      <Icon />
     </Item>
   </Items>
 </ShellMenuProfile>

@@ -23,7 +23,9 @@ internal sealed record LauncherSettings(
         ? AppContext.BaseDirectory
         : Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
 
-    public Uri BaseUri => new($"http://{LoopbackHost}:{Port}/");
+    public Uri BaseUri => BuildBaseUri(Port);
+
+    internal static Uri BuildBaseUri(int port) => new($"http://{LoopbackHost}:{port}/");
 
     public string ServiceLogFile => Path.ChangeExtension(StateFile, ".log");
 

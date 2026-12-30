@@ -14,6 +14,7 @@ internal static class WorkerTests
     public static void Run()
     {
         ReadyIsOneLineAndAnnouncesNothingElse();
+        ShowScopesUsesTheCurrentWorker();
         ParsesAWellFormedInvokeRequest();
         RejectsLinesItCannotCorrelateOrAnswer();
         KeepsMultiLineCommandOutputOnOneProtocolLine();
@@ -24,6 +25,48 @@ internal static class WorkerTests
         StartOptionsRequireNoTrayFlag();
         LogObservationHandlesPartialLinesAndRotation();
         StartFailureIsAProtocolErrorAndWorkerSurvives();
+    }
+
+    private static void ShowScopesUsesTheCurrentWorker()
+    {
+        var line = WorkerProtocol.CommandState();
+        Equal(1, CountLines(line), "Tray state must fit one protocol line");
+        using var state = JsonDocument.Parse(line);
+        var root = state.RootElement;
+        Equal(1, root.GetProperty("protocol").GetInt32(), "Wrong protocol");
+        Equal("commandState", root.GetProperty("type").GetString(), "Missing tray state");
+        Equal(0L, root.GetProperty("revision").GetInt64(), "Unexpected initial revision");
+        var command = root.GetProperty("commands").EnumerateArray().Single();
+        Equal("show-scopes", command.GetProperty("id").GetString(), "Wrong command id");
+        True(command.GetProperty("enabled").GetBoolean(), "Show Scopes must allow retry after startup failure");
+
+        using var captured = new StringWriter();
+        var session = new WorkerSession(new ScopeStore(Path.Combine(Path.GetTempPath(), "unused-scopes.json")));
+        var calls = 0;
+        Task OpenViewer(bool browser, CancellationToken token)
+        {
+            True(browser, "The tray command must open the Viewer homepage");
+            calls++;
+            return Task.CompletedTask;
+        }
+        foreach (var id in new[] { "show-scopes", "Show-Scopes", "unknown", "", null })
+        {
+            var request = WorkerProtocol.ParseRequest(JsonSerializer.Serialize(new
+            {
+                protocol = 1, type = "request", requestId = "tray-1", operation = "command",
+                payload = new { commandId = id, arguments = new[] { "start", "--no-browser" } }
+            }))!;
+            var result = WorkerCommand.DispatchAsync(session, request, captured, default, OpenViewer).GetAwaiter().GetResult();
+            using var response = JsonDocument.Parse(result);
+            var reply = response.RootElement;
+            Equal("tray-1", reply.GetProperty("requestId").GetString(), "Lost command correlation");
+            Equal(id == "show-scopes", reply.GetProperty("success").GetBoolean(), "Incorrect command acceptance");
+            if (id == "show-scopes")
+                Equal("", reply.GetProperty("payload").GetProperty("stdout").GetString(), "Missing command output");
+            else
+                Equal("unknown_command", reply.GetProperty("error").GetProperty("code").GetString(), "Incorrect command error");
+        }
+        Equal(1, calls, "Only one exact Show Scopes request may open a browser");
     }
 
     private static void StartOptionsRequireNoTrayFlag()
@@ -69,12 +112,16 @@ internal static class WorkerTests
             Environment.SetEnvironmentVariable("TASK_PROGRESS_VIEWER_ROOT", Path.Combine(root, "missing"));
             Console.SetOut(captured);
             var session = new WorkerSession(new ScopeStore(Path.Combine(root, "scopes.json")));
-            foreach (var args in new[] { new[] { "start" }, new[] { "start", "--no-browser" } })
+            foreach (var request in new[]
+            {
+                new WorkerRequest("start-1", WorkerProtocol.InvokeOperation, ["start"]),
+                new WorkerRequest("start-2", WorkerProtocol.InvokeOperation, ["start", "--no-browser"]),
+                new WorkerRequest("tray-1", WorkerProtocol.CommandOperation, [], "show-scopes")
+            })
             {
                 captured.GetStringBuilder().Clear();
-                var response = WorkerCommand.DispatchAsync(session,
-                    new WorkerRequest("start-1", WorkerProtocol.InvokeOperation, args),
-                    captured, CancellationToken.None).GetAwaiter().GetResult();
+                var response = WorkerCommand.DispatchAsync(session, request, captured, CancellationToken.None)
+                    .GetAwaiter().GetResult();
                 using var document = JsonDocument.Parse(response);
                 False(document.RootElement.GetProperty("success").GetBoolean(), "Failed service returned success");
                 Equal("command_failed", document.RootElement.GetProperty("error").GetProperty("code").GetString(),

@@ -52,7 +52,8 @@ TaskProgress 提供自己擁有的 Worker 恢復提示：`--init-executable task
 | TrayHost 結果 | TaskProgress 行為 |
 |---|---|
 | exit 0 | 保留既有 stdout 輸出與成功流程；指定 --console 才接續觀察日誌 |
-| exit 1（關閉／Cancel Manifest Editor） | 正常傳回取消結果，TaskProgress exit 1；不輸出啟動失敗、不拋 CliException、不顯示失敗對話框、不進日誌觀察或任何 fallback |
+| exit 1 且 stderr 為空白（關閉／Cancel Manifest Editor） | TaskProgress 安靜地回傳 1，不顯示失敗對話框、不進入日誌觀察，也不重試 |
+| exit 1 且 stderr 有錯誤訊息 | 保留錯誤詳情並拋出 CliException。從檔案總管執行 `show` 時由 Launcher 顯示錯誤對話框 |
 | 其他非零 exit | 沿用 CliException 錯誤流程，保留 stderr 詳情；stderr 空白時回報 exit code |
 | executable 解析、程序啟動或權限例外 | 沿用既有錯誤處理，不視為使用者取消 |
 
@@ -155,6 +156,8 @@ tray → Exit
 ## 與 `start` 的關係
 
 `start` 是短命的命令入口，透過 TrayHost invoke 將命令交給常駐 worker。TrayHost 擁有單一實例、啟動與等待 ready；worker 擁有服務啟動、scope／catalog 註冊與就緒判斷。CLI 不另開 Python console，也不複製常駐管理機制。
+
+CLI 保留 `show-scopes [folder]`，沿用 `start --browser` 開啟不帶 `?scope=` 的 Viewer 首頁。舊捷徑傳入的資料夾只用來驗證參數，不會傳給 worker 或加入登記清單。
 
 `checklist <file>` 與雙擊 `.checklist` 仍直接開啟本地 WPF，不需要 Web 或 Tray。`checklist validate/request` 保持純命令；Browser 的 `/checklist` 才需要本地服務。
 
@@ -364,28 +367,34 @@ TrayHost 已有 standalone 的互斥機制：identity 由 manifest 的 `id` 與 
 
 ```json
 {
-  "schema": 2,
+  "schema": 3,
   "id": "task-progress",
-  "displayName": "TaskProgress Local Server",
+  "displayName": "TaskProgress",
   "icon": {
     "light": "light.ico",
     "dark": "dark.ico",
     "text": "TP"
   },
   "protocol": "trayhost-jsonlines-v1",
+  "commands": [
+    { "id": "show-scopes", "text": "Show Scopes" }
+  ],
   "copy": { "URL": "http://127.0.0.1:8001/" },
+  "output": { "notify": true, "clipboard": false },
   "process": {
     "executable": "Build/win-x64/task-progress.exe",
     "arguments": ["worker"],
     "workingDirectory": "Build/win-x64"
   },
   "timeouts": {
-    "startupSeconds": 30,
+    "startupSeconds": 60,
     "requestSeconds": 60,
     "shutdownSeconds": 15
   }
 }
 ```
+
+TP 系統匣使用 [TrayApp schema 3 產品命令](../../Winform/Documentation/TrayApp.md#manifest-schema-3standalone-產品命令)。worker 在首次服務啟動嘗試後送出一次 `commandState`，即使服務尚未就緒也允許使用者按 **Show Scopes** 重試。收到 `show-scopes` 時，同一個 worker 執行 `start --browser` 的流程，重新確認服務及 scope 清單後開啟首頁，不會遞迴呼叫 TrayHost。失敗時由 Host 通知並保留錯誤。
 
 `copy` 讓 tray 選單提供 `Copy URL`，複製 worker 預設 port 的 Viewer 首頁網址。亮暗 icon 為清單同目錄的靜態資源，文字為 `TP`。
 

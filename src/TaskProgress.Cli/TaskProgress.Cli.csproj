@@ -52,7 +52,7 @@
     </PropertyGroup>
     <Copy SourceFiles="$(MSBuildProjectDirectory)\..\..\taskprogress.shellmenu"
           DestinationFiles="$(_ShellMenuOutput)" />
-    <XmlPoke XmlInputPath="$(_ShellMenuOutput)" Query="/ShellMenuProfile/Items/Item[@id='taskprogress-show']/ApplicationPath"
+    <XmlPoke XmlInputPath="$(_ShellMenuOutput)" Query="/ShellMenuProfile/Items/Item/ApplicationPath[.='Build\win-x64\$(AssemblyName).exe']"
              Value="$(AssemblyName).exe" />
   </Target>
 

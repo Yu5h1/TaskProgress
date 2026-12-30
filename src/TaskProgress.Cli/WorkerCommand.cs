@@ -48,6 +48,7 @@ internal static class WorkerCommand
         var session = new WorkerSession(store);
         await session.StartServiceAsync(cancellationToken);
         captured.GetStringBuilder().Clear();
+        await protocol.WriteLineAsync(WorkerProtocol.CommandState());
 
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -82,9 +83,19 @@ internal static class WorkerCommand
         WorkerSession session,
         WorkerRequest request,
         StringWriter captured,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<bool, CancellationToken, Task>? openViewer = null)
     {
-        if (!string.Equals(request.Operation, WorkerProtocol.InvokeOperation, StringComparison.Ordinal))
+        var arguments = request.Arguments;
+        if (request.Operation == WorkerProtocol.CommandOperation)
+        {
+            if (request.CommandId != WorkerProtocol.ShowScopesCommand)
+                return WorkerProtocol.Failure(request.RequestId, "unknown_command", "不支援的 TaskProgress 系統匣命令。");
+
+            // Run in the owning worker, without invoking the same tray again.
+            arguments = ["start", "--browser"];
+        }
+        else if (request.Operation != WorkerProtocol.InvokeOperation)
         {
             return WorkerProtocol.Failure(
                 request.RequestId,
@@ -92,7 +103,6 @@ internal static class WorkerCommand
                 $"worker 不支援 operation「{request.Operation}」。");
         }
 
-        var arguments = request.Arguments;
         if (arguments.Count == 0)
         {
             return WorkerProtocol.Failure(
@@ -107,7 +117,7 @@ internal static class WorkerCommand
             {
                 case "start":
                     var start = Program.ParseStartRequest([.. arguments.Skip(1)]);
-                    await session.OpenViewerAsync(start.OpenBrowser, cancellationToken);
+                    await (openViewer ?? session.OpenViewerAsync)(start.OpenBrowser, cancellationToken);
                     break;
                 case "status":
                     if (arguments.Count != 1)

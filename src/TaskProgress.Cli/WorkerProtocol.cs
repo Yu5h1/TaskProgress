@@ -11,12 +11,14 @@ using System.Text.Json;
 namespace TaskProgress;
 
 /// <summary>
-///   Reads worker requests and writes ready, response, and fatal lines.
+///   Reads worker requests and writes ready, command state and response lines.
 /// </summary>
 internal static class WorkerProtocol
 {
     internal const int Version = 1;
     internal const string InvokeOperation = "invoke";
+    internal const string CommandOperation = "command";
+    internal const string ShowScopesCommand = "show-scopes";
     internal const string ShutdownOperation = "shutdown";
 
     /// <summary>
@@ -30,6 +32,15 @@ internal static class WorkerProtocol
             type = "ready"
         });
     }
+
+    /// <summary>The scope directory can retry service startup during the entire worker lifetime.</summary>
+    internal static string CommandState() => JsonSerializer.Serialize(new
+    {
+        protocol = Version,
+        type = "commandState",
+        revision = 0,
+        commands = new[] { new { id = ShowScopesCommand, enabled = true } }
+    });
 
     /// <summary>
     ///   Returns a parsed request, or null when the line is not one this
@@ -74,6 +85,14 @@ internal static class WorkerProtocol
             var operation = root.TryGetProperty("operation", out var operationElement)
                 ? operationElement.GetString() ?? ""
                 : "";
+            if (operation == CommandOperation)
+            {
+                var commandId = root.TryGetProperty("payload", out var payload)
+                    && payload.ValueKind == JsonValueKind.Object
+                    && payload.TryGetProperty("commandId", out var id)
+                    && id.ValueKind == JsonValueKind.String ? id.GetString() : null;
+                return new WorkerRequest(identifier, operation, [], commandId);
+            }
             return new WorkerRequest(identifier, operation, ReadArguments(root));
         }
     }
@@ -134,4 +153,5 @@ internal static class WorkerProtocol
 internal sealed record WorkerRequest(
     string RequestId,
     string Operation,
-    IReadOnlyList<string> Arguments);
+    IReadOnlyList<string> Arguments,
+    string? CommandId = null);

@@ -50,7 +50,18 @@ REM 或明確指定 scope
 
 發佈後，用支援相對路徑的 ShellMenuTool 開啟專案根目錄的 `taskprogress.shellmenu` → 點擊 **Register All**。根目錄的選單檔指向 `Build\win-x64\task-progress.exe`，發佈目錄的同名選單檔則指向旁邊的 `task-progress.exe`。兩份擇一登記即可。**搬移後**，從新位置重開選單檔 → 再按 **Register All**，更新檔案總管保存的絕對路徑。
 
-在資料夾或資料夾空白處選擇 `taskprogress\show` 時會執行 `task-progress.exe show "<資料夾>"`，用現有 `report.json` 的 `scope_id` 登記該資料夾、確認服務就緒，再在瀏覽器開啟報告。同名 scope 已指向別處時會顯示衝突。
+在資料夾或其空白處按右鍵 → **task-progress**。
+
+- **show** 依資料夾內 `report.json` 的 `scope_id` 登記報告、確認服務就緒，再用系統預設瀏覽器開啟報告。同名 scope 已指向別處時會顯示衝突。
+- **Copy URL** 執行 `task-progress.exe copy-url "<資料夾>"`，依 `report.json` 的 `scope_id` 複製本機報告網址，例如 `http://127.0.0.1:8001/?scope=task-progress`。離線也能複製，不會登記 scope、啟動服務或開啟瀏覽器。若服務尚未載入這份報告，先用 **show** 開啟一次，網址才會生效。
+
+從檔案總管執行 **show** 時，若服務啟動失敗，對話框會顯示錯誤原因。
+
+### 查看 Scope 清單
+
+在 Windows 系統匣右鍵點擊 **TP** → **Show Scopes**。TaskProgress 會確認服務就緒、同步已登記的 scope，再用預設瀏覽器開啟 [Viewer 首頁](http://127.0.0.1:8001/)。這個選項需要支援 schema 3 的 TrayHost。若啟動失敗，可在系統匣通知或 TrayHost Settings 查看原因。
+
+服務離線時，在 TaskProgress 根目錄執行 `.\Build\win-x64\task-progress.exe scope list | Out-String` 仍可查看本機登記的 scope 和資料夾。
 
 要把 Launcher 當成服務入口，載入 `scopes.json` 內的所有 scope：
 
