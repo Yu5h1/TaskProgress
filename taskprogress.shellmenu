@@ -3,7 +3,7 @@
   <PopupMenuPath>taskprogress</PopupMenuPath>
   <Items>
     <Item id="taskprogress-show">
-      <ApplicationPath>task-progress.exe</ApplicationPath>
+      <ApplicationPath>Build\win-x64\task-progress.exe</ApplicationPath>
       <MenuPath>taskprogress\show</MenuPath>
       <FileTypes />
       <AllowFolder>true</AllowFolder>

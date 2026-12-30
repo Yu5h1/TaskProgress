@@ -49,13 +49,11 @@
   <Target Name="PublishShellMenuProfile" AfterTargets="Publish" Condition="'$(UseAppHost)' == 'true'">
     <PropertyGroup>
       <_ShellMenuOutput>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublishDir)', 'taskprogress.shellmenu'))</_ShellMenuOutput>
-      <_ShellMenuExecutable>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublishDir)', '$(AssemblyName).exe'))</_ShellMenuExecutable>
-      <_ShellMenuExecutableXml>$([MSBuild]::Escape($(_ShellMenuExecutable.Replace('&amp;', '&amp;amp;'))))</_ShellMenuExecutableXml>
     </PropertyGroup>
     <Copy SourceFiles="$(MSBuildProjectDirectory)\..\..\taskprogress.shellmenu"
           DestinationFiles="$(_ShellMenuOutput)" />
-    <XmlPoke XmlInputPath="$(_ShellMenuOutput)" Query="/ShellMenuProfile/Items/Item/ApplicationPath"
-             Value="$(_ShellMenuExecutableXml)" />
+    <XmlPoke XmlInputPath="$(_ShellMenuOutput)" Query="/ShellMenuProfile/Items/Item[@id='taskprogress-show']/ApplicationPath"
+             Value="$(AssemblyName).exe" />
   </Target>
 
   <Target Name="RemoveRetiredSvelteStyles" AfterTargets="Publish">

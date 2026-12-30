@@ -48,7 +48,9 @@ REM 或明確指定 scope
 .\Build\win-x64\task-progress.exe open --scope yu5h1lib --pin task-id
 ```
 
-發佈目錄的 `taskprogress.shellmenu` 可由 ShellMenuTool 登記至檔案總管。選擇 `taskprogress\show` 時會執行 `task-progress.exe show "<資料夾>"`，用現有 `report.json` 的 `scope_id` 登記該資料夾、確認服務就緒，再在瀏覽器開啟報告。同名 scope 已指向別處時會顯示衝突。
+發佈後，用支援相對路徑的 ShellMenuTool 開啟專案根目錄的 `taskprogress.shellmenu` → 點擊 **Register All**。根目錄的選單檔指向 `Build\win-x64\task-progress.exe`，發佈目錄的同名選單檔則指向旁邊的 `task-progress.exe`。兩份擇一登記即可。**搬移後**，從新位置重開選單檔 → 再按 **Register All**，更新檔案總管保存的絕對路徑。
+
+在資料夾或資料夾空白處選擇 `taskprogress\show` 時會執行 `task-progress.exe show "<資料夾>"`，用現有 `report.json` 的 `scope_id` 登記該資料夾、確認服務就緒，再在瀏覽器開啟報告。同名 scope 已指向別處時會顯示衝突。
 
 要把 Launcher 當成服務入口，載入 `scopes.json` 內的所有 scope：
 
